@@ -63,7 +63,7 @@ let values=new Map();
 function change(id){if(running)return;const now=val(id),previous=values.get(id);if(previous!==now){values.set(id,now);for(const child of dependencies[val('category')]?.[id]||[]){resetField(child);values.set(child,'')}if(id!=='aligned'&&by('aligned'))by('aligned').checked=false;if(val('category')==='LEVY'&&['reference','referenceDate','calcDate','wp','quarter','transfer'].includes(id)&&by('uxLevy')){for(const k of ['uxLevy','uxPermit','uxTotal'])by(k).value='';by('uxFeeResult').textContent='المقارنة الحسابية وحدها لا تثبت صحة الرسوم.';}}refresh()}
 function liveGap(){let text='';if(val('category')==='LINK'&&has('wp')&&has('iq')){try{const g=gap(date(get('iq')),date(get('wp')));text='الفرق: '+g.days+' يوم | '+g.months+' شهر و '+g.remainder+' يوم (فرق خام)'}catch{}}gapBox.textContent=text;gapBox.classList.toggle('hidden',!text)}
 function refresh(){if(running)return;running=true;try{const plan=activePlan(),next=new Set(plan.ids);for(const [id,wrap] of all){const visible=next.has(id);wrap.classList.toggle('hidden',!visible);if(!visible&&activeIds.has(id)){resetField(id);values.set(id,'')}if(visible){const note=wrap.querySelector('.optional');if(note)note.textContent=plan.required.includes(id)?' · مطلوب للخطوة الحالية':' · حسب الحالة';if(id==='referenceDate')wrap.querySelector('.date-entry').readOnly=val('category')==='LEVY'&&val('reference')==='max'}}activeIds=next;liveGap();const missing=[...new Set(plan.required)].filter(id=>!has(id));if(val('category')==='LINK'&&!has('asof'))missing.unshift('asof');let result;const names=missing.map(id=>all.get(id)?.dataset.label||'تاريخ التقييم');
-const diagnostic=routeDiagnosis();if(diagnostic.conflict)by('symptomDetails').open=true;if(!val('category')){nextBox.textContent='';result=out('NEED_INPUT','—','اختاري المشكلة الظاهرة أو افتحي أحد المسارات المحتملة.');}else if(diagnostic.conflict){nextBox.textContent='';result=out('HUMAN_REVIEW','تشخيص المسار',diagnostic.conflict);}else if(missing.length){nextBox.textContent='الخطوة التالية: '+names.join('، ');result=out('NEED_INPUT','—','استكملي: '+names.join('، ')+'.');}else if(!by('aligned').checked){nextBox.textContent='أكدي مطابقة الأدلة قبل اعتماد النتيجة.';result=out('NEED_INPUT','—','أكدي مطابقة الأدلة للعامل والمنشأة والفترة قبل التحليل.');}else{nextBox.textContent='';try{result=evaluate()}catch(e){result=out('NEED_INPUT','VALIDATION',e.message)}}renderResult(result);if(val('category'))components.set(val('category'),result.status);paintDiagnosis(diagnostic); }finally{running=false}}
+const diagnostic=routeDiagnosis();if(diagnostic.conflict)by('symptomDetails').open=true;if(!val('category')){nextBox.textContent='';result=out('NEED_INPUT','—','اختاري المشكلة الظاهرة أو افتحي أحد المسارات المحتملة.');}else if(diagnostic.conflict){nextBox.textContent='';result=out('HUMAN_REVIEW','تشخيص المسار',diagnostic.conflict);}else if(missing.length){nextBox.textContent='الخطوة التالية: '+names.join('، ');result=out('NEED_INPUT','—','استكملي: '+names.join('، ')+'.');}else if(!by('aligned').checked){nextBox.textContent='أكدي مطابقة الأدلة قبل اعتماد النتيجة.';result=out('NEED_INPUT','—','أكدي مطابقة الأدلة للعامل والمنشأة والفترة قبل التحليل.');}else{nextBox.textContent='';try{result=evaluate()}catch(e){result=out('NEED_INPUT','VALIDATION',e.message)}}renderResult(result);if(val('category'))components.set(val('category'),result.status);paintDiagnosis(diagnostic);wizardPaint(plan,diagnostic,result); }finally{running=false}}
 function rebuild(){oldFields();by('asof').closest('label').classList.toggle('hidden',val('category')!=='LINK');by('aligned').closest('label').classList.toggle('hidden',!val('category'));originalPaste.classList.toggle('hidden',!val('category'));all=new Map();activeIds=new Set();values=new Map([['asof',val('asof')]]);for(const id of [...dateViews.keys()])if(id!=='asof')dateViews.delete(id);
 for(const el of [...by('fields').querySelectorAll('label')]){const input=el.querySelector('input,select');if(!input||input.id==='aligned'||input.id.startsWith('eQ-'))continue;const id=input.id,label=el.childNodes[0]?.textContent?.trim()||id,wrap=document.createElement('div');wrap.className='question';wrap.dataset.label=label;el.before(wrap);wrap.append(el);const note=document.createElement('span');note.className='optional';el.insertBefore(note,input);wrap.insertAdjacentHTML('beforeend',queryHint(id,qmap[val('category')]?.[id]||[]));if(id==='duplicate')wrap.insertAdjacentHTML('beforeend','<p class="field-note">تحقق من الشيت المعني قبل إضافة نفس الفترة.</p>');all.set(id,wrap);values.set(id,input.value);if(input.type==='date')dateView(input,change);else input.addEventListener('change',()=>change(id));}
 if(val('category')==='LEVY'){const wrap=all.get('same');if(wrap){const helper=document.createElement('details');helper.className='queryhint';helper.innerHTML='<summary>مقارنة أرقام Calculate (اختياري)</summary><div class="two"><label>المقابل المالي<input type="number" min="0" step=".01" id="uxLevy"></label><label>رسم الرخصة<input type="number" min="0" step=".01" id="uxPermit"></label></div><label>الإجمالي الظاهر<input type="number" min="0" step=".01" id="uxTotal"></label><p class="field-note" id="uxFeeResult">المقارنة الحسابية وحدها لا تثبت صحة الرسوم.</p>';wrap.append(helper);helper.addEventListener('input',()=>{const a=['uxLevy','uxPermit','uxTotal'].map(val);if(a.some(x=>x===''||+x<0||!Number.isFinite(+x))){by('uxFeeResult').textContent='أدخلي القيم الثلاثة للمقارنة الحسابية.';return}const n=a.map(x=>Math.round(+x*100)),sum=n[0]+n[1];by('uxFeeResult').textContent='مجموع الرسوم '+(sum/100).toFixed(2)+' ريال؛ '+(sum===n[2]?'يطابق الإجمالي':'فرق '+((n[2]-sum)/100).toFixed(2)+' ريال')+'؛ لا يثبت استحقاق المبلغ أو صحة الجهة والفترة.';by('aligned').checked=false;resetField('same');values.set('same','');refresh()})}}by('aligned').addEventListener('change',refresh);refresh()}
@@ -84,12 +84,82 @@ function enhancedGuide(){const q=gs.value.trim().toLowerCase(),g=filter.value;co
 gs.oninput=enhancedGuide;filter.onchange=enhancedGuide;enhancedGuide();
 function describe(){const raw=val('description'),q=raw.trim().toLowerCase(),hits=new Map(),tokens=q.split(/[\s،,.]+/).filter(w=>w.length>=3);if(!q){by('suggestions').innerHTML='';return}for(const [code,re] of Object.entries({LINK:/ربط|اقام[هة]|الإقامة/,DEBT:/مديون/,EXIT:/خروج نهائي/,LEVY:/مقابل مالي|متأخر/,YEMEN:/يمني|مبادرة/,PAY:/سداد/,RENEW:/تجديد|اصدار|إصدار/,RUNAWAY:/تغيب|متغيب/,OWNERSHIP:/ملكية/,EXEMPT:/اعفاء|إعفاء/,INDICATOR:/مؤشر|منتهية/,DPAY:/رقم سداد المديونية/,DETAIL:/تفاصيل المديونية/,VIO:/مخالفة/})){let m=q.match(re);if(m)hits.set(code,'كلمة «'+m[0]+'»')};for(const r of K.rows){const terms=tokens.filter(t=>r.title.toLowerCase().includes(t));if(terms.length>=2||q.includes(r.id.toLowerCase())){let c=groupFor(r);if(!hits.has(c))hits.set(c,'مطابقة عنوان '+r.id)}}by('suggestions').innerHTML=hits.size?'<small class="muted">اقتراحات من الوصف:</small><div class="chips">'+[...hits].map(([c,why])=>'<button class="chip" data-c="'+c+'" title="'+esc(why)+'">'+esc(categories[c])+' <small>· '+esc(why)+'</small></button>').join('')+'</div>':'';by('suggestions').querySelectorAll('button').forEach(b=>b.onclick=()=>switchCategory(b.dataset.c))}
 const drafts=new Map();
-function switchCategory(c){if(selectedCategory===c)return;const prior=selectedCategory;if(prior)drafts.set(prior,{fields:Object.fromEntries([...fieldsOf(),...((routes[prior]||[]).map(id=>'e'+id))].map(id=>[id,val(id)])),aligned:false});by('category').value=c;selectedCategory=c;by('symptomDetails').open=!c;by('parsed').innerHTML='';rebuild();const saved=drafts.get(c);if(saved){for(const [id,v] of Object.entries(saved.fields)){if(by(id)){by(id).value=v;syncDate(id);values.set(id,v)}}refresh()}}
+function switchCategory(c){if(wizard.enabled&&c)wizard.key='first';if(selectedCategory===c){refresh();return;}const prior=selectedCategory;if(prior)drafts.set(prior,{fields:Object.fromEntries([...fieldsOf(),...((routes[prior]||[]).map(id=>'e'+id))].map(id=>[id,val(id)])),aligned:false});by('category').value=c;selectedCategory=c;by('symptomDetails').open=!c;by('parsed').innerHTML='';rebuild();const saved=drafts.get(c);if(saved){for(const [id,v] of Object.entries(saved.fields)){if(by(id)){by(id).value=v;syncDate(id);values.set(id,v)}}refresh()}}
 by('category').onchange=()=>switchCategory(val('category'));by('description').oninput=describe;
-by('evaluate').onclick=()=>{refresh();jump()};
-by('reset').onclick=()=>{const dirty=val('description')||val('paste')||fieldsOf().some(has)||drafts.size||diagnosisState.symptoms.size||diagnosisState.source;if(dirty&&!confirm('مسح بيانات التذكرة الحالية؟'))return;drafts.clear();components.clear();diagnosisState.symptoms.clear();diagnosisState.source='';diagnosisState.debtType='';by('triageSource').value='';by('triageDebtType').value='';selectedCategory='';by('category').value='';by('symptomDetails').open=true;by('description').value='';by('suggestions').innerHTML='';by('paste').value='';by('parsed').innerHTML='';by('asof').value=today();syncDate('asof');rebuild()};
+by('evaluate').onclick=()=>{if(wizard.enabled){wizardNext();return}refresh();jump()};
+by('reset').onclick=()=>{const dirty=val('description')||val('paste')||fieldsOf().some(has)||drafts.size||diagnosisState.symptoms.size||diagnosisState.source;if(dirty&&!confirm('مسح بيانات التذكرة الحالية؟'))return;wizard.key='symptoms';drafts.clear();components.clear();diagnosisState.symptoms.clear();diagnosisState.source='';diagnosisState.debtType='';by('triageSource').value='';by('triageDebtType').value='';selectedCategory='';by('category').value='';by('symptomDetails').open=true;by('description').value='';by('suggestions').innerHTML='';by('paste').value='';by('parsed').innerHTML='';by('asof').value=today();syncDate('asof');rebuild()};
 for(const id of ['dateA','dateB','format'])by(id).addEventListener('input',()=>{if(val('dateA')&&val('dateB'))by('dateBtn').click();else by('dateResult').textContent=''});
 document.addEventListener('keydown',e=>{if(!e.altKey||!e.shiftKey||e.ctrlKey||e.metaKey)return;switch(e.code){case 'KeyA':e.preventDefault();by('evaluate').click();break;case 'KeyN':e.preventDefault();by('reset').click();break;case 'KeyG':e.preventDefault();document.querySelector('[data-tab="guide"]').click();gs.focus();break;case 'KeyM':e.preventDefault();by('compactMode').click();break}});
+
+
+/* Guided presentation: reuses existing inputs, plan, and evaluator; no new decision rules. */
+const wizard={enabled:true,key:'symptoms',steps:[],plan:null,diagnostic:null,result:null};
+const wizardTop=document.createElement('div');wizardTop.className='wizard-top';
+wizardTop.innerHTML='<div class="wizard-meta"><span id="wizardPhase"></span><button class="sub" type="button" id="wizardMode">عرض كل التفاصيل</button></div><h3 id="wizardTitle" tabindex="-1"></h3><div id="wizardPath"></div>';
+by('description').closest('label').before(wizardTop);
+const wizardActions=document.createElement('div');wizardActions.className='wizard-actions';wizardActions.innerHTML='<button type="button" class="sub" id="wizardBack">السابق</button><button type="button" class="primary" id="wizardNext">التالي</button>';
+by('evaluate').before(wizardActions);
+const wizardDescription=document.createElement('details');wizardDescription.className='wizard-description';wizardDescription.innerHTML='<summary>البحث بوصف التذكرة (اختياري)</summary>';
+by('description').closest('label').before(wizardDescription);wizardDescription.append(by('description').closest('label'),by('suggestions'));
+function wizardSteps(plan){const ids=['symptoms'];if(!by('financeTriage').classList.contains('hidden'))ids.push('source');if(!by('debtTypeTriage').classList.contains('hidden')&&ids.includes('source'))ids.push('type');ids.push('route');if(val('category')){if(val('category')==='LINK')ids.push('asof');ids.push(...plan.ids.filter(id=>all.has(id)),'align','result')}return [...new Set(ids)]}
+function wizardFirst(plan){return plan.ids.find(id=>all.has(id)&&!has(id))||(val('category')==='LINK'&&!has('asof')?'asof':'align')}
+function wizardPaint(plan,diagnostic,result){
+  wizard.plan=plan;wizard.diagnostic=diagnostic;wizard.result=result;
+  document.querySelectorAll('.wizard-hidden').forEach(e=>e.classList.remove('wizard-hidden'));
+  document.body.classList.toggle('guided',wizard.enabled);
+  by('wizardMode').textContent=wizard.enabled?'عرض كل التفاصيل':'العودة للعرض خطوة بخطوة';
+  const hide=(el,show)=>{if(el)el.classList.toggle('wizard-hidden',!show)};
+  hide(wizardActions,wizard.enabled);hide(by('wizardTitle'),wizard.enabled);hide(by('wizardPhase'),wizard.enabled);hide(by('wizardPath'),wizard.enabled);
+  if(!wizard.enabled){wizardDescription.open=true;return}
+  const steps=wizardSteps(plan);wizard.steps=steps;
+  if(wizard.key==='first')wizard.key=wizardFirst(plan);
+  if(!steps.includes(wizard.key))wizard.key=val('category')?wizardFirst(plan):'route';
+  const missing=plan.required.filter(id=>!has(id));
+  if(wizard.key==='result'&&!diagnostic.conflict&&(missing.length||(val('category')==='LINK'&&!has('asof'))||!by('aligned').checked))wizard.key=missing[0]||(val('category')==='LINK'&&!has('asof')?'asof':'align');
+  const key=wizard.key,field=all.has(key),triageStage=['symptoms','source','type','route'].includes(key);
+  const phase=key==='symptoms'?'بداية التذكرة':['source','type','route'].includes(key)?'تحديد المسار':key==='result'?'النتيجة':key==='align'?'التحقق النهائي':'جمع البيانات';
+  const titles={symptoms:'وش مشكلة العميل؟',source:'وين ظهر المبلغ؟',type:'وش نوع المديونية الموجودة؟',route:'اختاري المسار الأقرب',asof:'تاريخ التقييم',align:'هل البيانات تخص نفس الحالة؟',result:'نتيجة التذكرة'};
+  by('wizardPhase').textContent=phase;
+  by('wizardTitle').textContent=titles[key]||'التحقق من البيانات';
+  by('wizardPath').textContent=val('category')&&!['symptoms','route'].includes(key)?categories[val('category')]:'';
+  hide(wizardDescription,key==='symptoms'||key==='route');hide(triage,triageStage||key==='result');
+  hide(by('symptomDetails'),key==='symptoms');if(key==='symptoms')by('symptomDetails').open=true;
+  hide(by('financeTriage'),['source','type'].includes(key));hide(by('triageSource').closest('label'),key==='source');hide(by('triageSource').closest('label').nextElementSibling,key==='source');hide(by('debtTypeTriage'),key==='type');
+  hide(by('triageCandidates'),key==='route');hide(by('triageConflict'),key==='route'||key==='result');hide(by('triageComponents'),key==='route'||key==='result');
+  hide(by('category').closest('label'),key==='route');hide(by('asof').closest('label'),key==='asof');
+  hide(by('fields'),field||key==='align'||(key==='result'&&!plan.ids.length));
+  for(const [id,wrap] of all)hide(wrap,id===key);
+  for(const el of by('fields').querySelectorAll(':scope > details,:scope > p'))hide(el,key==='align');
+  hide(by('aligned').closest('label'),key==='align');
+  hide(originalPaste,field);hide(gapBox,field&&['wp','iq'].includes(key));hide(nextBox,false);hide(by('evaluate'),false);
+  hide(by('result').closest('.panel'),key==='result');
+  hide(by('jumpResult'),false);
+  by('wizardBack').disabled=key==='symptoms';
+  const next=by('wizardNext');
+  next.textContent=key==='result'?'تغيير مسار المشكلة':key==='align'?'عرض النتيجة':key==='route'?'متابعة المسار':key==='source'&&!diagnosisState.source?'لم أتحقق بعد — متابعة':key==='type'&&!diagnosisState.debtType?'غير محدد — متابعة':field&&!has(key)&&!plan.required.includes(key)?'تخطي':'التالي';
+  next.disabled=false;
+  if(key==='route'&&!val('category')&&!diagnostic.candidates.length)next.disabled=true;
+}
+function wizardGo(key){wizard.key=key;refresh();by('wizardTitle').focus({preventScroll:true});if(key==='result'&&wizard.key==='result')by('result').scrollIntoView({block:'nearest'})}
+function wizardNext(){
+  const key=wizard.key,plan=wizard.plan;
+  if(key==='result'){wizardGo('route');return}
+  if(key==='route'){
+    if(!val('category')){if(wizard.diagnostic.candidates.length===1){switchCategory(wizard.diagnostic.candidates[0].id);return}toast('اختاري أحد المسارات للمتابعة.');return}
+    if(wizard.diagnostic.conflict){wizardGo('result');return}
+    wizardGo(wizardFirst(plan));return
+  }
+  if(key==='align'){
+    if(!by('aligned').checked){toast('أكدي مطابقة البيانات للمتابعة.');return}
+    const missing=plan.required.find(id=>!has(id));if(missing){wizardGo(missing);toast('أكملي البيانات المطلوبة.');return}
+    wizardGo('result');return
+  }
+  if((key==='asof'||plan.required.includes(key))&&!has(key)&&!(key==='correct'&&plan.ids.includes('wrong'))){toast('أكملي البيانات أو اختاري نتيجة التحقق.');return}
+  const next=wizard.steps[wizard.steps.indexOf(key)+1];if(next)wizardGo(next)
+}
+by('wizardNext').onclick=wizardNext;
+by('wizardBack').onclick=()=>{const prev=wizard.steps[wizard.steps.indexOf(wizard.key)-1];if(prev)wizardGo(prev)};
+by('wizardMode').onclick=()=>{wizard.enabled=!wizard.enabled;if(wizard.enabled&&!val('category'))wizard.key='symptoms';refresh()};
 
 rebuild();
 })();
