@@ -1,7 +1,7 @@
 /* Conversational decision support. No external AI, network calls, or client data storage. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.L2Conversation=api})(typeof window==='object'?window:globalThis,()=>{
 'use strict';
-const labels={transferType:'نوع النقل',transferDate:'تاريخ النقل',party:'جهة المنشأة المشتكية',runaway:'التغيب وقت النقل',ownership:'نقل الملكية',debt:'نتيجة كويري المديونيات',wp:'نتيجة كويري الرخص',claimAmount:'مبلغ الشكوى',calcAmount:'مبلغ Calculate',calcDate:'بداية Calculate',paidEnd:'نهاية أحدث رخصة مدفوعة',quarterDate:'تاريخ الربع السنوي',iqamaEnd:'انتهاء الإقامة',nationality:'الجنسية',exit:'كويري الخروج النهائي'};
+const labels={transferType:'نوع النقل',transferDate:'تاريخ النقل',party:'جهة المنشأة المشتكية',runaway:'التغيب وقت النقل',ownership:'نقل الملكية',debt:'نتيجة كويري المديونيات',wp:'نتيجة كويري الرخص',claimAmount:'مبلغ الشكوى',debtAmount:'مبلغ المديونية بالكويري',calcAmount:'مبلغ Calculate',calcDate:'بداية Calculate',paidEnd:'نهاية أحدث رخصة مدفوعة',quarterDate:'تاريخ الربع السنوي',iqamaEnd:'انتهاء الإقامة',nationality:'الجنسية',exit:'كويري الخروج النهائي'};
 const question={
 transferType:{label:'وش نوع النقل الموجود بالكويري؟',choices:[['domestic','عمالة منزلية → منشأة'],['normal','منشأة → منشأة'],['other','نوع مختلف']]},
 party:{label:'المنشأة اللي اشتكت هي أي جهة بالنقل؟',choices:[['destination','الجديدة (Destination)'],['source','السابقة (Source)'],['other','جهة أخرى / غير واضح']]},
@@ -12,6 +12,7 @@ ownership:{label:'هل Transfer Ownership مثبت؟',choices:[['no','لا'],['y
 exit:{label:'وش نتيجة كويري الخروج النهائي؟',choices:[['none','No Data'],['found','ظهر سجل'],['unknown','ما تحققت بعد']]},
 transferDate:{label:'متى كان تاريخ النقل؟',input:'date'},
 claimAmount:{label:'كم المبلغ اللي يشتكي منه العميل؟',input:'number'},
+debtAmount:{label:'كم مبلغ سجل المديونية المطابق؟',input:'number'},
 calcAmount:{label:'وش مبلغ المقابل المالي اللي ظهر في Calculate؟',input:'number'},
 calcDate:{label:'من أي تاريخ بدأ الاحتساب في Calculate؟',input:'date'},
 paidEnd:{label:'متى تنتهي أحدث رخصة عمل Paid؟',input:'date'},
@@ -108,7 +109,13 @@ if(!f.ownership)return need('ownership','نراجع نقل الملكية','هل
 if(!f.party)return need('party','تحديد جهة تحميل الدين','المشتكي Source ولا Destination؟');
 if(f.ownership!=='no'||f.runaway==='unknown'||f.ownership==='unknown')return result('تحتاج مراجعة مسار مختلف','review','نقل الملكية أو غياب إثبات التغيب يمنع تطبيق قاعدة النقل العادي.','افتحي التحليل التفصيلي لمسار الدين.',{legacy:'DEBT'});
 if(f.runaway==='yes')return result('مديونية نقل عامل متغيب','review','القاعدة الموثقة لحالة التغيب تتجه إلى المنشأة الجديدة، لكن يلزم مطابقة سجل الدين وفترة النقل والجهة.','تحققي من مبلغ سجل الدين والجهة؛ لا تستخدمي Calculate لإثبات المديونية.',{legacy:'RUNAWAY'});
-if(f.transferType==='normal'&&f.party==='source')return result('مديونية نقل عادي على المنشأة السابقة','check','إذا ثبتت مطابقة المديونية للنقل والفترة ولم يكن العامل متغيبًا ولا نقل ملكية، فالمنشأة السابقة تتحملها.','راجعي مبلغ الدين والفترة قبل إرسال الإفادة.',{reply:approved('R-024')||null,rule:'R-024',legacy:'DEBT'});
+if(f.transferType==='normal'&&f.party==='source'){
+if(!f.transferDate)return need('transferDate','مديونية نقل عادي — تحققي من النقل','خذي تاريخ النقل الفعلي لسجل المديونية.');
+if(f.claimAmount===undefined)return need('claimAmount','مديونية على المنشأة السابقة','خذي مبلغ الشكوى.');
+if(f.debtAmount===undefined)return need('debtAmount','مطابقة الدين بالشكوى','كم مبلغ سجل المديونية لنفس المنشأة والعامل والنقل؟');
+if(!amountEqual(f.claimAmount,f.debtAmount))return result('مبلغ الدين لا يطابق الشكوى','review','لا ترسلي إفادة صحة المديونية قبل مطابقة المبلغ والسجل.','راجعي هل هناك أكثر من مديونية أو طلب مختلف.');
+return result('مديونية نقل عادي على المنشأة السابقة','check','مبلغ المديونية يطابق الشكوى والنقل عادي بلا تغيب أو نقل ملكية.','أكدي أن فترة السجل تخص نفس النقل ثم راجعي الإفادة المعتمدة.',{rule:'R-024',legacy:'DEBT'});
+}
 return result('الجهة أو نوع النقل يحتاج مطابقة','review','لا تعطي إفادة المنشأة السابقة لهذا السجل تلقائيًا.','راجعي Source/Destination وسجل المديونية.',{legacy:'DEBT'});
 }
 if(f.intent==='levy'||f.intent==='unknown'){
