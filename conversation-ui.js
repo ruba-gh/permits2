@@ -23,7 +23,7 @@ function fresh(){log.length=0;state.facts={};state.seen=false;by('convText').val
 by('convReset').onclick=()=>{if(state.seen&&!window.confirm('تذكرة جديدة؟ سيتم مسح المحادثة الحالية من الصفحة.'))return;fresh()};
 function describeFact(k,v){
  if(v==null||v==='')return '';
- if(['claimAmount','calcAmount'].includes(k))return Number(v).toLocaleString('en-US')+' ريال';
+ if(['claimAmount','debtAmount','calcAmount'].includes(k))return Number(v).toLocaleString('en-US')+' ريال';
  if(['transferDate','calcDate','paidEnd','quarterDate','iqamaEnd'].includes(k))return engine.printDate(v);
  const values={domestic:'عمالة منزلية → منشأة',normal:'منشأة → منشأة',other:'نوع مختلف',destination:'المنشأة الجديدة',source:'المنشأة السابقة',yes:'نعم',no:'لا',none:'لا بيانات',found:'سجل موجود',paid:'رخصة مدفوعة',unknown:'غير متحقق',IN:'هندية',YE:'يمنية'};
  return values[v]||v;
@@ -31,7 +31,7 @@ function describeFact(k,v){
 function renderFacts(){
  const f=state.facts,keys=Object.keys(fields).filter(k=>f[k]!==undefined&&f[k]!=='');
  by('convFacts').innerHTML=keys.length?keys.map(k=>'<div class="conv-fact"><span>'+safe(fields[k])+'</span><strong>'+safe(describeFact(k,f[k]))+'</strong></div>').join(''):'<p>تظهر هنا نتائج الكويريات بعد إدخالها.</p>';
- const all=['transferType','transferDate','party','debt','wp','runaway','ownership','claimAmount','calcAmount','calcDate','paidEnd','quarterDate','iqamaEnd'];
+ const all=['transferType','transferDate','party','debt','wp','runaway','ownership','claimAmount','debtAmount','calcAmount','calcDate','paidEnd','quarterDate','iqamaEnd'];
  by('convEditFields').innerHTML=all.map(k=>{
  const q=engine.question[k],value=f[k]??'';
  if(q?.choices)return '<label>'+safe(fields[k])+'<select data-fact="'+k+'"><option value="">غير مدخل</option>'+q.choices.map(([v,label])=>'<option value="'+safe(v)+'" '+(value===v?'selected':'')+'>'+safe(label)+'</option>').join('')+'</select></label>';
