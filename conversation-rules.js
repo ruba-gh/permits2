@@ -32,8 +32,9 @@ function detectIntent(raw){
 const s=digit(raw).toLowerCase();if(/خروج نهائي|اغلاق ملف المنش|إغلاق ملف المنش|شطب السجل/.test(s))return 'exit';
 if(/ربط|فالديت|validate|تجديد الإقام|تجديد الاقام/.test(s))return 'link';
 if(/يمني|يمنية|مبادرة/.test(s)&&/مبادرة|اعفا|إعفا/.test(s))return 'yemen';
-if(/مديوني/.test(s))return 'debt';
-if(/متأخر|متاخر|مقابل مالي|رخصة عمل متأخرة|رخص عمل متأخرة|رسوم|فاتورة|مبلغ|calculate|كالك/.test(s))return 'levy';
+if(/رخص(?:ة)? عمل متأخر|متأخرات|متاخرات|مقابل مالي/.test(s))return 'levy';
+if(/مديوني/.test(s)&&!/(?:ما في|لا توجد|ما فيه|ما طلع|no data)\s*(?:بيانات\s*)?(?:في\s*)?(?:المديونية|مديوني)/.test(s))return 'debt';
+if(/متأخر|متاخر|رسوم|فاتورة|مبلغ|calculate|كالك/.test(s))return 'levy';
 return 'unknown'
 }
 function extract(raw,old={}){
@@ -62,9 +63,9 @@ else if(/(?:نهاية|تنتهي|انتهاء).*?(?:الرخص|paid)|(?:الر�
 else if(/(?:نقل|انتقل|انتقلت|التحويل|transfer date)/.test(pre)||/نقل/.test(post))f.transferDate=d;
 }
 const nums=[...s.matchAll(/(?:^|[^\d])(\d{1,3}(?:,\d{3})+|\d{4,6})(?:\s*(?:ريال|ر\.س))?/g)];
-for(const n of nums){const a=money(n[1]);if(a===null||a<100)continue;const pre=s.slice(Math.max(0,n.index-65),n.index);
-if(/(?:calculate|الكالك|الكالكيت|الحاسبة|الاحتساب)/.test(pre))f.calcAmount=a;
-else if(/(?:مشتك|شكوى|المبلغ|فاتورة|يطلب|قيمة)/.test(pre))f.claimAmount=a;
+for(const n of nums){const a=money(n[1]);const tail=s.slice(n.index+n[0].length,n.index+n[0].length+1);if(a===null||a<100||/^[-/]/.test(n[0])||/^[-/]/.test(tail))continue;const pre=s.slice(Math.max(0,n.index-48),n.index);
+if(/(?:calculate|الكالك|الكالكيت|الحاسبة|الاحتساب)/.test(pre.slice(-25)))f.calcAmount=a;
+else if(/(?:مشتك|شكوى|مبلغ|فاتورة|يطلب|قيمة)/.test(pre.slice(-35)))f.claimAmount=a;
 }
 return f
 }
