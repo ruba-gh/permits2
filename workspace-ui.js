@@ -35,7 +35,7 @@ const schema={
 const root=document.createElement('section');root.id='workspaceApp';root.className='workspace-app';
 const field=(key,extra='')=>{
  const item=schema[key],id='ws_'+key;
- const control=item.choices?'<select id="'+id+'" data-fact="'+key+'"><option value="">—</option>'+item.choices.map(([v,t])=>'<option value="'+v+'">'+safe(t)+'</option>').join('')+'</select>':item.type==='textarea'?'<textarea id="'+id+'" data-fact="'+key+'" rows="2" autocomplete="off" placeholder="اكتبي وصف الشكوى بدون بيانات شخصية"></textarea>':'<input id="'+id+'" data-fact="'+key+'" autocomplete="off" type="text" '+(item.type==='date'?'dir="ltr" inputmode="numeric" placeholder="DD-MM-YYYY"':item.type==='amount'||item.type==='integer'?'dir="ltr" inputmode="decimal" placeholder="—"':'')+'>';
+ const control=item.choices?'<select id="'+id+'" data-fact="'+key+'"><option value="">—</option>'+item.choices.map(([v,t])=>'<option value="'+v+'">'+safe(t)+'</option>').join('')+'</select>':item.type==='textarea'?'<textarea id="'+id+'" data-fact="'+key+'" rows="2" autocomplete="off" placeholder="اكتبي وصف الشكوى بدون بيانات شخصية"></textarea>':'<input id="'+id+'" data-fact="'+key+'" autocomplete="off" type="text" '+(item.type==='date'?'dir="ltr" inputmode="text" placeholder="DD-MM-YYYY"':item.type==='amount'||item.type==='integer'?'dir="ltr" inputmode="decimal" placeholder="—"':'')+'>';
  return '<div class="ws-row '+(item.type==='textarea'?'ws-description ':'')+extra+'" data-row="'+key+'"><label for="'+id+'">'+safe(item.label)+'</label><div class="ws-value">'+control+'<small class="ws-error" id="ws_error_'+key+'" hidden></small></div></div>';
 };
 const group=(id,title,query,body)=>'<section class="ws-group" id="'+id+'"><div class="ws-group-head"><h3>'+title+'</h3>'+(query?'<small dir="ltr">'+query+'</small>':'')+'</div>'+body+'</section>';
@@ -122,9 +122,10 @@ form.addEventListener('input',e=>{
  if(k==='quarterStatus'&&e.target.value==='none')clearKeys(['quarterDate']);
  if(['debtMonths','debtAmount','debtParty','debtStart','debtEnd','paidStart','paidEnd','transferDate','transferType','party','runaway','ownership','claimAmount'].includes(k))clearKeys(['periodVerified']);
  if(['claimAmount','debtAmount'].includes(k))clearKeys(['claimSource']);
+ if(['debt','wp','transferDate','transferType','party','paidEnd','quarterDate','quarterStatus','calcMonths'].includes(k))clearKeys(['calcDate','calcAmount']);
  update();
 });
-form.addEventListener('change',e=>{const key=e.target.dataset.fact;if(schema[key]?.type==='date'){const d=C.dateValue(e.target.value);if(d)e.target.value=C.printDate(d)}update()});
+form.addEventListener('change',e=>{const key=e.target.dataset.fact;if(schema[key]?.type==='date'){const d=C.dateValue(e.target.value);if(d)e.target.value=C.printDate(d)}});
 form.onsubmit=e=>{e.preventDefault();update();by('wsResult').scrollIntoView({behavior:'smooth',block:'start'});by('wsResult').focus({preventScroll:true})};
 by('wsReset').onclick=()=>{if(controls.some(el=>el.value)&&!window.confirm('تذكرة جديدة؟ سيتم مسح البيانات الحالية.'))return;form.reset();matched=false;root.querySelectorAll('details').forEach(d=>d.open=false);update();by('ws_description').focus()};
 const oldJump=by('jumpResult')?.onclick;
