@@ -84,6 +84,7 @@ function analyze(f={},templates={}){
    if(f.party!=='source'||f.debtParty!=='source')return review('مديونية نقل عادي — جهة التحميل تحتاج تحقق','القاعدة تتعلق بالمنشأة السابقة، وبيانات الشكوى أو سجل الدين ليست Source.','DEBT',{notes:evidence.notes});
    if(f.periodVerified==='yes'&&!(f.debtStart&&f.debtEnd&&f.paidStart&&f.paidEnd&&f.paidStart<=f.debtEnd&&f.paidEnd>=f.debtStart))
      return reply('R-024',null,'مديونية نقل خدمات على المنشأة السابقة','النقل عادي دون تغيب أو نقل ملكية، وتم تأكيد مطابقة السجل وفترة الدين.',{route:'DEBT'});
+   if(f.periodVerified==='yes'&&f.debtStart&&f.debtEnd&&f.paidStart&&f.paidEnd&&f.paidStart<=f.debtEnd&&f.paidEnd>=f.debtStart)return review('فترة المديونية تتداخل مع Paid','لا ترسلي إفادة صحة المديونية قبل حل التعارض بين الفترة المدخلة والتأكيد.','DEBT',{notes:evidence.notes,showDebtPeriod:true});
    if(f.periodVerified==='no')return review('مديونية نقل — الفترة غير مثبتة أو مغطاة','راجعي فترة الدين والرخص المدفوعة؛ لا ترسلي إفادة صحة المديونية.','DEBT',{notes:evidence.notes,showDebtPeriod:true});
    return ask('مديونية نقل خدمات على المنشأة السابقة','الجهة والنقل يتوافقان مع القاعدة. باقي التأكد من فترة المديونية والرخص المدفوعة.',['periodVerified'],{showDebtPeriod:true,notes:evidence.notes,route:'DEBT'});
  }
@@ -126,7 +127,7 @@ function analyze(f={},templates={}){
  if(f.wp==='none'&&['domestic','dependent'].includes(f.transferType)){
    const r=C.diagnose({...f,intent:'levy',transferType:'domestic',debt:'none'},templates);
    if(f.debt!=='none')return review('نقل من كفالة فردية مع سجل دين آخر','افصلي السجلين وراجعي مسار المقابل المالي.','LEVY',financial);
-   return {...r,...financial,missing:r.ask?[r.ask]:[],route:'LEVY'};
+   return {...r,...financial,missing:r.ask?[r.ask]:[],route:'LEVY',...(f.transferType==='dependent'&&r.kind==='ready'?{title:'نقل تابع إلى منشأة — الاحتساب مطابق'}:{})};
  }
  if(f.wp==='paid'){
    const latest=f.quarterDate&&f.quarterDate>f.paidEnd?f.quarterDate:f.paidEnd;
