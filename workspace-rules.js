@@ -9,17 +9,74 @@ const exists=v=>v!==undefined&&v!==null&&v!=='';
 const eq=C.amountEqual, dt=C.printDate;
 const addDay=d=>new Date(Date.parse(d+'T00:00:00Z')+86400000).toISOString().slice(0,10);
 const fmt=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
+const clean=s=>String(s??'').replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776)).replace(/[\u200e\u200f\u202a-\u202e]/g,'');
+function dateInput(raw){
+ const text=clean(raw).trim();
+ const m=text.match(/^(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*(?:AM|PM|Z|[+-]\d{2}:?\d{2}))?)?$/i);
+ if(!m)return '';
+ const normal=C.dateValue(m[1]);
+ if(normal)return normal;
+ const us=m[1].match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+ return us&&+us[1]<=12&&+us[2]>12?C.dateValue(us[3]+'-'+us[1]+'-'+us[2]):'';
+}
+function parsePeriod(raw){
+ const text=clean(raw).trim();
+ if(!text)return {start:'',end:''};
+ const tokens=text.match(/(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*(?:AM|PM|Z|[+-]\d{2}:?\d{2}))?)?/gi)||[];
+ if(tokens.length<1||tokens.length>2)return {error:'ألصقي تاريخ البداية والنهاية، أو النهاية فقط.'};
+ const dates=tokens.map(dateInput);
+ if(dates.some(d=>!d))return {error:'يوجد تاريخ غير صالح.'};
+ if(dates.length===2&&dates[0]>dates[1])return {error:'البداية بعد النهاية. راجعي ترتيب العمودين.'};
+ return {start:dates.length===2?dates[0]:'',end:dates.at(-1)};
+}
+function parseNIC(raw){
+ if(!String(raw??'').trim())return {values:{}};
+ const values={},conflicts=new Set(),invalid=new Set();
+ const keys={workpermitstartdateg:'nicStart',workpermitenddateg:'nicEnd',workpermitduration:'nicDuration'};
+ function walk(obj,depth=0){
+  if(depth>16||obj==null)return;
+  if(typeof obj==='string'&&/^\s*[\[{]/.test(obj)){try{walk(JSON.parse(obj),depth+1)}catch{};return}
+  if(typeof obj!=='object')return;
+  for(const [key,val] of Object.entries(obj)){
+   const k=keys[key.replace(/[^a-z]/gi,'').toLowerCase()];
+   if(k){
+    const value=k==='nicDuration'?(String(val??'').trim()&&Number.isInteger(Number(clean(val)))&&Number(clean(val))>0?Number(clean(val)):null):dateInput(val);
+    if(!value){invalid.add(k);continue}
+    if(exists(values[k])&&values[k]!==value)conflicts.add(k);
+    else values[k]=value;
+   } else walk(val,depth+1);
+  }
+ }
+ try{walk(JSON.parse(raw));}catch{return {values:{},error:'JSON غير صالح. ألصقي رد NICResponse كاملًا أو أدخلي القيم يدويًا.'}}
+ if(conflicts.size)return {values:{},error:'يوجد أكثر من رخصة بقيم مختلفة في الرد. اختاري السجل المعني يدويًا.'};
+ if(invalid.size)return {values:{},error:'يوجد تاريخ أو مدة غير صالحة في الرد. راجعي السجل المعني.'};
+ if(!Object.keys(values).length)return {values:{},error:'لم أجد حقول workPermitStartDateG / workPermitEndDateG / workPermitDuration.'};
+ if(values.nicStart&&values.nicEnd&&values.nicStart>values.nicEnd)return {values:{},error:'بداية الرخصة في الداخلية بعد نهايتها.'};
+ return {values};
+}
+const sixMonths=(start,end)=>{
+ if(!start||!end||start>end)return false;
+ const a=new Date(start+'T00:00:00Z'),b=new Date(end+'T00:00:00Z');
+ const m=new Date(Date.UTC(a.getUTCFullYear(),a.getUTCMonth()+6,1));
+ m.setUTCDate(Math.min(a.getUTCDate(),new Date(Date.UTC(m.getUTCFullYear(),m.getUTCMonth()+1,0)).getUTCDate()));
+ return Math.abs((b-m)/86400000)<=1;
+};
+const overlaps=(a,b,c,d)=>a&&b&&c&&d&&a<=d&&b>=c;
 function analyze(f={},templates={}){
+ f={...f};
+ // No Data means no quarter record; zero debt means a record with a quarter.
+ if(f.debt==='none'){delete f.quarterDate;f.quarterStatus='none'}
+ if(f.debt==='zero')delete f.debtAmount;
  const intent=C.detectIntent(f.description||'');
  const done=(kind,title,description,extra={})=>({kind,title,description,...extra});
  const ask=(title,description,missing,extra={})=>done('need',title,description,{missing,...extra});
  const reply=(id,ref,title,description,extra={})=>done('ready',title,description,{rule:id,reply:templates[id]?.text?.replace('()',ref?'('+dt(ref)+')':'()')||null,...extra});
  const review=(title,description,route,extra={})=>done('review',title,description,{route,...extra});
  const need=(keys,title,description,extra={})=>ask(title,description,keys.filter(k=>!exists(f[k])),extra);
- const isFinancial=['levy','debt','yemen'].includes(intent)||exists(f.claimAmount)||f.debt==='found';
+ const isFinancial=['levy','debt','yemen'].includes(intent)||exists(f.claimAmount)||exists(f.debt)||exists(f.calcAmount)||exists(f.wp);
  const debtMatch=f.debt==='found'&&(eq(f.claimAmount,f.debtAmount)||f.claimSource==='debt');
  const conflictingDebt=f.debt==='found'&&exists(f.claimAmount)&&exists(f.debtAmount)&&!eq(f.claimAmount,f.debtAmount);
- const chargePossible=f.debt==='none'||f.debt==='found'&&(
+ const chargePossible=['none','zero'].includes(f.debt)||f.debt==='found'&&(
   f.claimSource==='levy'||conflictingDebt);
  const allowCalc=intent!=='exit'&&intent!=='link'&&chargePossible;
  const financial={showCalc:allowCalc};
@@ -35,7 +92,8 @@ function analyze(f={},templates={}){
    if(!exists(f.paidEnd)||!exists(f.iqamaEnd))return need(['paidEnd','iqamaEnd'],'ربط الرخصة بالإقامة','أدخلي نهاية أحدث Paid وانتهاء الإقامة.',link);
    const w=f.paidEnd,i=f.iqamaEnd,as=f.asof||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
    const days=Math.round((Date.parse(w)-Date.parse(i))/86400000);
-   const detail='فرق نهاية الرخصة عن الإقامة: '+days+' يوم.';
+   const previousNote=f.previousStart&&f.previousEnd?' الرخصة السابقة المدفوعة: '+dt(f.previousStart)+' – '+dt(f.previousEnd)+'.'+(overlaps(f.previousStart,f.previousEnd,f.paidStart,f.paidEnd)?' توجد فترة متداخلة مع الرخصة الحالية؛ تحققي من الاستخدام.':''):'';
+   const detail='فرق نهاية الرخصة عن الإقامة: '+days+' يوم.'+previousNote;
    if(w===i){
     if(w<as)return review('الرخصة والإقامة متساويتان لكن منتهيتان','لا تنطبق إفادة السريان.','LINK',link);
     return done('ready','لا توجد مشكلة تقنية','الرخصة والإقامة ساريتان لنفس التاريخ. لا شيت.',{...link,rule:'T-04',reply:templates['T-04']?.text?.replace('تاريخ 0','تاريخ '+dt(w)).replace('تاريخ 0','تاريخ '+dt(i))});
@@ -51,7 +109,7 @@ function analyze(f={},templates={}){
    const m=new Date(Date.UTC(a.getUTCFullYear(),a.getUTCMonth()+6,1));
    m.setUTCDate(Math.min(a.getUTCDate(),new Date(Date.UTC(m.getUTCFullYear(),m.getUTCMonth()+1,0)).getUTCDate()));
    const rem=Math.round((b-m)/86400000);
-   if(f.nicStart===i&&f.nicEnd===w&&months>=6&&rem>=0&&rem<=1&&f.span==='yes'){
+   if(f.nicStart===i&&f.nicEnd===w&&months>=6&&rem>=0&&rem<=1&&(f.span==='yes'||sixMonths(f.paidStart,f.paidEnd))){
      if(+f.nicDuration===6)return reply('T-05',null,'اختيار مدة التجديد 6 أشهر','مدة 6 أشهر مثبتة؛ لا شيت.',link);
      if(+f.nicDuration===3){
        if(!exists(f.sheetDuplicate))return need(['sheetDuplicate'],'مرشح الربط 6 أشهر','تحققي من عدم تكرار نفس الفترة في الشيت.',link);
@@ -70,18 +128,19 @@ function analyze(f={},templates={}){
    return ask('ظهر سجل مديونية','نحتاج مطابقة مبلغ السجل مع الشكوى؛ إذا لم يذكر العميل مبلغًا، تحققي من مصدر المطالبة.',missing.length?missing:['claimSource'],{showSource:true});
  }
  if(debtMatch){
-   if(!exists(f.transferDate)||!exists(f.transferType)||!exists(f.party)||!exists(f.runaway)||!exists(f.ownership)||!exists(f.debtParty))
-     return need(['transferDate','transferType','party','runaway','ownership','debtParty'],'مديونية مثبتة — تفاصيل النقل','لا تستخدمي Calculate. تحققي من النقل وجهة تحميل المديونية.',{showDebtPeriod:true});
    if(f.ownership==='yes')return review('مديونية نقل ملكية','لا تنطبق قاعدة النقل العادي. راجعي مسار نقل الملكية.','OWNERSHIP');
-   if(f.transferType!=='normal')return review('مديونية — نوع نقل مختلف','لا تطبقي قاعدة نقل منشأة إلى منشأة تلقائيًا.','DEBT');
+   if(f.transferType&&f.transferType!=='normal')return review('مديونية — نوع نقل مختلف','لا تطبقي قاعدة نقل منشأة إلى منشأة تلقائيًا.','DEBT');
    if(f.runaway==='yes')return review('مديونية نقل عامل متغيب',
      f.debtParty==='destination'&&f.party==='destination'?'المطالبة تخص مديونية على المنشأة الجديدة، والنقل مسجل كمتغيب. راجعي فترة الدين وإفادة التغيب المعتمدة.':'تحققي من جهة التحميل وفترة الدين؛ لا نطبق إفادة التغيب تلقائيًا على جهة مختلفة.',
      'RUNAWAY',{rule:'DEBT-R'});
+   const neededDebt=['party','debtParty','transferType','transferDate','runaway','ownership'].filter(k=>!exists(f[k]));
+   if(neededDebt.length)return ask('مديونية نقل خدمات — مرشح مبدئي','المبلغ يطابق سجل المديونية. '+(f.debtParty==='source'?'المديونية على المنشأة السابقة. ':'')+'لا تستخدمي Calculate. نحتاج فقط تأكيد ظروف النقل والجهة قبل إفادة صحة المديونية.',neededDebt,{route:'DEBT'});
    if(f.runaway!=='no'||f.ownership!=='no')return review('تعذر تأكيد النقل العادي','تحققي من حالة التغيب والملكية.','DEBT');
    const evidence=E.debt({debt:'yes',normal:'yes',runaway:'no',ownership:'no',party:f.debtParty,transfer:f.transferDate,claim:f.claimAmount??'',amount:f.debtAmount??'',debtStart:f.debtStart, debtEnd:f.debtEnd,paidStart:f.paidStart,paidEnd:f.paidEnd,backend:f.backend,coverage:f.coverage});
    if(evidence.kind==='conflict')return review('تعارض في بيانات المديونية',evidence.detail,'DEBT');
    if(evidence.kind==='wp055')return review('مرشح WP-055 — مديونية رخص سارية أثناء النقل',evidence.detail,'DEBT',{rule:'WP-055',next:'External · مديونية_رخص_سارية_نقل',notes:evidence.notes});
    if(f.party!=='source'||f.debtParty!=='source')return review('مديونية نقل عادي — جهة التحميل تحتاج تحقق','القاعدة تتعلق بالمنشأة السابقة، وبيانات الشكوى أو سجل الدين ليست Source.','DEBT',{notes:evidence.notes});
+   if(overlaps(f.previousStart,f.previousEnd,f.debtStart,f.debtEnd))return review('فترة المديونية تتداخل مع رخصة سابقة مدفوعة','تاريخ الرخصة السابقة الذي أدخلتيه يغطي جزءًا من فترة الدين. راجعي سجل الاستحقاق قبل إفادة صحة المديونية.','DEBT',{showDebtPeriod:true,notes:evidence.notes});
    if(f.periodVerified==='yes'&&!(f.debtStart&&f.debtEnd&&f.paidStart&&f.paidEnd&&f.paidStart<=f.debtEnd&&f.paidEnd>=f.debtStart))
      return reply('R-024',null,'مديونية نقل خدمات على المنشأة السابقة','النقل عادي دون تغيب أو نقل ملكية، وتم تأكيد مطابقة السجل وفترة الدين.',{route:'DEBT'});
    if(f.periodVerified==='yes'&&f.debtStart&&f.debtEnd&&f.paidStart&&f.paidEnd&&f.paidStart<=f.debtEnd&&f.paidEnd>=f.debtStart)return review('فترة المديونية تتداخل مع Paid','لا ترسلي إفادة صحة المديونية قبل حل التعارض بين الفترة المدخلة والتأكيد.','DEBT',{notes:evidence.notes,showDebtPeriod:true});
@@ -92,15 +151,13 @@ function analyze(f={},templates={}){
  if(f.debt==='found'&&!conflictingDebt&&f.claimSource!=='levy')return ask('افصلي المطالبتين','حددي مصدر مبلغ الشكوى.',['claimSource'],{showSource:true});
  if(!exists(f.wp))return need(['wp'],'المرجح: مقابل مالي / متأخرات','ما ظهر دين مطابق للمطالبة. تحققّي من الرخص.',financial);
  if(f.wp==='other')return review('حالات رخص أخرى','لم تثبت أحدث رخصة مدفوعة أو No Data. راجعي سجل الرخص.','LEVY',financial);
- const transferMissing=['transferType','transferDate','party','runaway','ownership'].filter(k=>!exists(f[k]));
- if(transferMissing.length)return ask('المقابل المالي — تفاصيل النقل','كملي بيانات النقل قبل اختيار أساس الاحتساب.',transferMissing,financial);
  if(f.ownership==='yes'||f.transferType==='other'||f.party==='other'||f.runaway==='unknown'||f.ownership==='unknown')return review('المقابل المالي — حالة نقل خاصة','تحتاج مراجعة شروط المسار الخاص؛ لا تستخدم إفادة نقل عادي تلقائيًا.','LEVY',financial);
  if(f.wp==='paid'&&!exists(f.paidEnd))return need(['paidEnd'],'المقابل المالي — الرخصة المدفوعة','أدخلي نهاية أحدث Paid.',financial);
  if(f.wp==='paid'&&f.paidStart&&f.paidStart>f.paidEnd)return review('تواريخ الرخصة متعارضة','بداية الرخصة بعد نهايتها. صححي التواريخ.','LEVY',financial);
  if(!exists(f.nationality)&&f.runaway==='yes')return need(['nationality'],'عامل متغيب — تحققي من الجنسية','قد تتعلق الشكوى بمبادرة العمالة اليمنية.',financial);
  const yemeni=f.nationality==='YE'&&f.runaway==='yes';
  if(!yemeni&&f.runaway==='yes')return review('مقابل مالي لعامل متغيب','راجعي الحالة الخاصة قبل اعتماد مرجع الاحتساب.','LEVY',financial);
- if(f.wp==='paid'&&!exists(f.quarterDate)&&!yemeni&&f.quarterStatus!=='none')return need(['quarterDate'],'المقابل المالي — تاريخ الربع','أدخلي الربع السنوي الأحدث، أو اختاري لا يوجد تاريخ ربع.',financial);
+ if((f.wp==='paid'||f.debt==='zero')&&!exists(f.quarterDate)&&!yemeni&&f.debt!=='none')return need(['quarterDate'],'المقابل المالي — تاريخ الربع','السجل الصفري أو سجل الدين يتضمن تاريخ ربع. أدخلي التاريخ لمقارنته بآخر Paid.',financial);
  if(f.wp==='paid'&&f.duplicate==='yes'&&!yemeni&&f.violation!=='no'){
    if(f.violation==='yes'){
     if(!exists(f.calcDate))return need(['calcDate'],'مخالفة مدد التجديد المثبتة','أدخلي بداية Calculate.',financial);
@@ -109,14 +166,14 @@ function analyze(f={},templates={}){
    }
    return ask('رخص مدفوعة مكررة','التكرار وحده لا يثبت المخالفة. هل ثبت تجديد رخصة سنة وإقامة سنتين؟',['violation'],{...financial,showViolation:true,route:'VIO'});
  }
- if(!exists(f.calcDate)||!exists(f.calcAmount))return need(['calcDate','calcAmount'],'المقابل المالي — Calculate','أدخلي بداية الاحتساب ومبلغ Calculate لنفس العامل والمنشأة والمدة.',financial);
+ if(f.wp==='none'&&!f.transferType&&!exists(f.calcDate))return need(['transferType'],'لا توجد رخص سابقة — مقابل مالي مرشح','حددي نوع النقل إن كان متوفرًا، أو أدخلي نتيجة Calculate لعرض مرجع الاحتساب الظاهر.',financial);
+ const reference=f.wp==='paid'?(f.quarterDate&&f.quarterDate>f.paidEnd?f.quarterDate:f.paidEnd):(['domestic','dependent'].includes(f.transferType)?f.transferDate:null);
+ if(!exists(f.calcDate)||!exists(f.calcAmount))return need(['calcDate','calcAmount'],'المقابل المالي — '+(reference?'المرجع المرشح '+dt(reference):'Calculate'),(reference?'قارني تاريخ الاحتساب بالمرجع المرشح. ':'')+'أدخلي بداية الاحتساب ومبلغه لنفس العامل والمنشأة والمدة.',financial);
  if(!exists(f.claimAmount)){
-   if(yemeni&&(f.claimStatus==='none')&&f.wp==='paid'&&(f.calcDate===f.paidEnd||f.calcDate===addDay(f.paidEnd)||f.calcDate===f.quarterDate))return reply('T-01',null,'مقابل مالي لعامل يمني متغيب','العميل لم يحدد مبلغًا. الإفادة توضح نطاق المبادرة فقط ولا تؤكد صحة مبلغ الشكوى.',{...financial,route:'YEMEN'});
-   if(f.claimStatus==='none'){
-    const reference=f.wp==='paid'?(f.quarterDate&&f.quarterDate>f.paidEnd?f.quarterDate:f.paidEnd):f.transferDate;
-    return review('المقابل المالي — مبلغ الشكوى غير مذكور','بداية Calculate: '+dt(f.calcDate)+(reference?'؛ المرجع المرشح: '+dt(reference):'')+'. المبلغ الظاهر في Calculate '+fmt(f.calcAmount)+' ريال. لا يمكن تأكيد مطابقة مبلغ الشكوى دون وجوده.','LEVY',financial);
+   if(yemeni&&f.wp==='paid'&&(f.calcDate===f.paidEnd||f.calcDate===addDay(f.paidEnd)||f.calcDate===f.quarterDate))return reply('T-01',null,'مقابل مالي لعامل يمني متغيب','مبلغ الشكوى غير مدخل. الإفادة توضح نطاق المبادرة فقط ولا تؤكد صحة مبلغ الشكوى.',{...financial,route:'YEMEN'});
+   {
+    return review('المقابل المالي — المبلغ لم يُدخل','بداية Calculate: '+dt(f.calcDate)+(reference?'؛ المرجع المرشح: '+dt(reference):'')+'. المبلغ الظاهر في Calculate '+fmt(f.calcAmount)+' ريال. لا يمكن تأكيد مطابقة مبلغ الشكوى دون وجوده.','LEVY',financial);
    }
-   return ask('بداية الاحتساب ظاهرة','أدخلي مبلغ الشكوى أو اختاري أن العميل لم يذكره.',['claimAmount'],{...financial,route:yemeni?'YEMEN':'LEVY'});
  }
  if(!eq(f.claimAmount,f.calcAmount))return review('مبلغ Calculate لا يطابق الشكوى','الشكوى '+fmt(f.claimAmount)+' ريال وCalculate '+fmt(f.calcAmount)+' ريال. راجعي الفاتورة أو مدة التجديد.','LEVY',financial);
  if(yemeni){
@@ -125,8 +182,10 @@ function analyze(f={},templates={}){
    return reply('T-01',null,'مقابل مالي لعامل يمني متغيب','المبلغ مطابق لـ Calculate. إعفاء المبادرة يخص المديونيات بشروطها فقط ولا يشمل المقابل المالي.',{...financial,route:'YEMEN'});
  }
  if(f.wp==='none'&&['domestic','dependent'].includes(f.transferType)){
+   if(!f.transferDate||!f.party)return need(['transferDate','party'],'مقابل مالي بعد نقل من كفالة فردية','لا توجد رخص سابقة؛ المرجع هو تاريخ النقل إذا كانت المنشأة المشتكية الجديدة. استكملي هاتين المعلومتين فقط.',financial);
    const r=C.diagnose({...f,intent:'levy',transferType:'domestic',debt:'none'},templates);
-   if(f.debt!=='none')return review('نقل من كفالة فردية مع سجل دين آخر','افصلي السجلين وراجعي مسار المقابل المالي.','LEVY',financial);
+   if(f.debt==='found')return review('نقل من كفالة فردية مع سجل دين آخر','افصلي السجلين وراجعي مسار المقابل المالي.','LEVY',financial);
+   if(r.kind==='ready'&&(f.debt==='zero'||f.runaway!=='no'||f.ownership!=='no'))return done('candidate',r.title,'تاريخ النقل والمبلغ متطابقان. '+(f.debt==='zero'?'يوجد سجل مديونية صفري؛ تحققي أن تاريخ الربع لا يغير المرجع. ':'')+'راجعي استبعاد حالات النقل الخاصة قبل الإفادة.',{...financial,route:'LEVY',rule:r.rule,candidateReply:r.reply});
    return {...r,...financial,missing:r.ask?[r.ask]:[],route:'LEVY',...(f.transferType==='dependent'&&r.kind==='ready'?{title:'نقل تابع إلى منشأة — الاحتساب مطابق'}:{})};
  }
  if(f.wp==='paid'){
@@ -134,10 +193,14 @@ function analyze(f={},templates={}){
    const fromPaid=latest===f.paidEnd;
    const matched=f.calcDate===latest||(fromPaid&&f.calcDate===addDay(latest));
    if(!matched)return review('تاريخ Calculate مختلف عن المرجع الأحدث','أحدث تاريخ بين الرخصة والربع: '+dt(latest)+'، بينما بداية Calculate: '+dt(f.calcDate)+'.','LEVY',financial);
-   if(f.party!=='destination'&&f.party!=='source')return review('جهة المطالبة غير مؤكدة','تحققي من المنشأة المعنية.','LEVY',financial);
+   if(f.runaway!=='no'||f.ownership!=='no'||!f.party||!f.transferType||f.duplicate===undefined){
+     const id=fromPaid?'R-009a':'R-009c';
+     return done('candidate',fromPaid?'المقابل المالي — انتهاء الرخصة الحالية':'المقابل المالي — الربع السنوي الأحدث','المبلغ وتاريخ Calculate متطابقان مع المرجع '+dt(latest)+'. تفاصيل النقل أو الرخص المكررة غير مكتملة؛ راجعي استبعاد الحالات الخاصة، دون الحاجة لإدخال تاريخ نقل غير متوفر.',{...financial,route:'LEVY',rule:id,candidateReply:templates[id]?.text?.replace('()','('+dt(latest)+')')});
+   }
    return reply(fromPaid?'R-009a':'R-009c',latest,fromPaid?'المقابل المالي — انتهاء الرخصة الحالية':'المقابل المالي — الربع السنوي الأحدث','مبلغ Calculate يطابق الشكوى، والمرجع '+dt(latest)+' هو الأحدث بين نهاية الرخصة والربع المدخل.',{...financial,route:'LEVY'});
  }
  return review('المقابل المالي — لا توجد رخصة سابقة','لم يثبت مرجع الاحتساب؛ راجعي تاريخ النقل ونوعه وتاريخ الإقامة.','LEVY',financial);
 }
-return {analyze};
+return {analyze,dateInput,parsePeriod,parseNIC,sixMonths};
 });
+
