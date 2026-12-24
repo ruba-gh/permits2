@@ -7,7 +7,7 @@ let passed=0;function test(name,fn){fn();passed++;console.log('PASS '+name)}
 function runtime(dir){const vals={};const nodes=new Proxy({}, {get(o,id){return o[id]||(o[id]={value:'',checked:false})}});const context=vm.createContext({window:{},document:{getElementById:id=>nodes[id]},console});vm.runInContext(fs.readFileSync(path.join(dir,'knowledge.js'),'utf8'),context);const code=fs.readFileSync(path.join(dir,'app.js'),'utf8');vm.runInContext(code.slice(0,code.indexOf("$('category').innerHTML=opts")),context);return {nodes,context,set(input){for(const key of Object.keys(nodes)){nodes[key].value='';nodes[key].checked=false}for(const [key,v] of Object.entries(input)){nodes[key].value=v}nodes.aligned.checked=true},ev(input){this.set(input);return JSON.parse(JSON.stringify(vm.runInContext('evaluate()',context)))},run(code){return vm.runInContext(code,context)}}}
 const cur=runtime(root), orig=base?runtime(base):null;
 const k=cur.context.window.KNOWLEDGE;
-test('65 original IDs, 35 templates, 22 queries',()=>{assert.equal(k.rows.length,65);assert.equal(new Set(k.rows.map(r=>r.id)).size,65);assert.equal(Object.keys(k.templates).length,35);assert.equal(k.queries.length,22)});
+test('65 original IDs, 37 templates, 22 queries',()=>{assert.equal(k.rows.length,65);assert.equal(new Set(k.rows.map(r=>r.id)).size,65);assert.equal(Object.keys(k.templates).length,37);assert.equal(k.queries.length,22)});
 if(base)test('byte-exact unchanged knowledge, engine and original stylesheet',()=>{for(const f of ['knowledge.js','app.js','style.css'])assert.deepEqual(fs.readFileSync(path.join(root,f)),fs.readFileSync(path.join(base,f)))});
 const dates={category:'LINK',wp:'2027-12-31',iq:'2027-12-31',asof:'2026-12-20'};
 const fixtures=[
@@ -58,3 +58,4 @@ test('Yemen outside window hides later eligibility checks',()=>assert.deepEqual(
 test('C13 uses the same max date and not new entitlement',()=>{const p=plan(fixtures[25][1]);assert.ok(p.ids.includes('wp'));assert.equal(cur.nodes.referenceDate.value,'2026-05-01')});
 test('no customer data storage changed',()=>{assert.ok(!/localStorage\.setItem\([^,]*(?:description|paste|iqama)/i.test(ux));assert.ok(ux.includes("writePref('l2compact'"));assert.ok(ux.includes("writePref('l2navcollapsed'"))});
 console.log('TOTAL: '+passed+' checks passed. Browser rendering/clipboard require real-browser acceptance.');
+
