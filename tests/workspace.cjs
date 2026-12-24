@@ -96,3 +96,17 @@ assert.equal(A({...link,iqamaEnd:'2027-01-20',paidEnd:'2027-02-20',validate:'180
 assert.deepEqual(W.calendarGap('2027-05-26','2027-08-23'),{months:2,days:28,totalDays:89,roundedQuarter:3});
 assert.deepEqual(W.calendarGap('2027-06-07','2027-09-05'),{months:2,days:29,totalDays:90,roundedQuarter:3});
 console.log('24 Dec quick analysis cases passed.');
+
+// 24 Dec compact console: no duplicate input for data derivable from a query.
+assert.equal(A({debt:'none',wp:'paid',paidEnd:'2026-01-05',calcDate:'2026-01-06'}).rule,'R-009a','infer levy without category, description, or amount');
+assert.ok(A({debt:'found',transferType:'none',debtType:'other'}).missing.includes('wafideen'),'infer actual debt path without claim category or amount');
+const autoPeriod={...normal,periodVerified:undefined,paidEnd:'2026-01-01',debtStart:'2026-01-02',debtEnd:'2026-05-01'};
+assert.equal(A(autoPeriod).kind,'candidate');
+assert.equal(A(autoPeriod).candidateReply,T['R-024'].text);
+assert.equal(A({...autoPeriod,debtStart:'2025-12-01'}).kind,'need','do not infer coverage where Paid can overlap');
+const linkSix={...link,paidStart:'2026-08-22',paidEnd:'2027-02-19',iqamaEnd:'2026-08-22',validate:'active',nicStart:'2026-08-22',nicEnd:'2027-02-19',nicDuration:6};
+assert.equal(A(linkSix).rule,'T-05','confirmed six-month calendar edge from actual dates');
+assert.ok(W.sixMonths('2026-08-11','2027-02-05'));
+assert.equal(A({...linkSix,paidStart:'2026-07-01'}).kind,'review','known different paid duration must not request redundant yes/no');
+assert.match(A({...linkSix,nicDuration:3,sheetDuplicate:'no'}).title,/6 أشهر/);
+console.log('Automatic inference and calendar edge regressions passed.');

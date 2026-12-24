@@ -68,19 +68,25 @@ function parseNIC(raw){
 const sixMonths=(start,end)=>{
  if(!start||!end||start>end)return false;
  const a=new Date(start+'T00:00:00Z'),b=new Date(end+'T00:00:00Z');
- const m=new Date(Date.UTC(a.getUTCFullYear(),a.getUTCMonth()+6,1));
- m.setUTCDate(Math.min(a.getUTCDate(),new Date(Date.UTC(m.getUTCFullYear(),m.getUTCMonth()+1,0)).getUTCDate()));
- return Math.abs((b-m)/86400000)<=1;
+ // Confirmed six-month permit examples span 178–184 days, with matching NIC dates required by caller.
+ const duration=(b-a)/86400000;
+ return duration>=178&&duration<=184;
 };
 const overlaps=(a,b,c,d)=>a&&b&&c&&d&&a<=d&&b>=c;
 function analyze(f={},templates={}){
  f={...f};
- // No Data means no quarter record; zero debt means a record with a quarter.
+ // No Data is not an assertion that a quarter does not exist. The UI sets quarterStatus when a date is entered.
  if(f.debt==='none'&&f.quarterStatus!=='found'){delete f.quarterDate;delete f.otherQuarterDate;}
  if(f.quarterStatus==='none'){delete f.quarterDate;delete f.otherQuarterDate;}
  const quarters=[f.quarterDate,f.otherQuarterDate].filter(Boolean).sort();
  if(f.debt==='zero')delete f.debtAmount;
- const intent=f.intentOverride||C.detectIntent(f.description||'');
+ const detected=C.detectIntent(f.description||'');
+ // A date is also evidence that the quarter exists, even when the debt query has no balance.
+ const intent=f.intentOverride||(detected!=='unknown'?detected:
+   f.debtType==='finalExit'||f.exit==='found'?'exit':
+   f.validate?'link':
+   f.calcDate?'levy':
+   f.debt==='found'?'debt':'unknown');
  const done=(kind,title,description,extra={})=>({kind,title,description,...extra});
  const ask=(title,description,missing,extra={})=>done('need',title,description,{missing,...extra});
  const reply=(id,ref,title,description,extra={})=>done('ready',title,description,{rule:id,reply:templates[id]?.text?.replace('()',ref?'('+dt(ref)+')':'()')||null,...extra});
@@ -137,14 +143,14 @@ function analyze(f={},templates={}){
    const m=new Date(Date.UTC(a.getUTCFullYear(),a.getUTCMonth()+6,1));
    m.setUTCDate(Math.min(a.getUTCDate(),new Date(Date.UTC(m.getUTCFullYear(),m.getUTCMonth()+1,0)).getUTCDate()));
    const rem=Math.round((b-m)/86400000);
-   if(f.nicStart===i&&f.nicEnd===w&&months>=6&&rem>=0&&rem<=1&&(f.span==='yes'||sixMonths(f.paidStart,f.paidEnd))){
+   if(f.nicStart===i&&f.nicEnd===w&&sixMonths(i,w)&&(f.span==='yes'||sixMonths(f.paidStart,f.paidEnd))){
      if(+f.nicDuration===6)return reply('T-05',null,'اختيار مدة التجديد 6 أشهر','مدة 6 أشهر مثبتة؛ لا شيت.',link);
      if(+f.nicDuration===3){
        if(!exists(f.sheetDuplicate))return need(['sheetDuplicate'],'مرشح الربط 6 أشهر','تحققي من عدم تكرار نفس الفترة في الشيت.',link);
        return review(f.sheetDuplicate==='yes'?'الفترة مدرجة مسبقًا':'مرشح الشيت: 6 أشهر',detail+' راجعي الإجراء والحقول والتاق قبل التنفيذ.','LINK',link);
      }
    }
-   if(f.nicStart===i&&f.nicEnd===w&&+f.nicDuration===6&&!exists(f.span))return need(['span'],'الداخلية تعرض 6 أشهر','تأكدي من مدة الرخصة المدفوعة.',link);
+   if(f.nicStart===i&&f.nicEnd===w&&+f.nicDuration===6&&!exists(f.span)&&!f.paidStart)return need(['span'],'الداخلية تعرض 6 أشهر','تأكدي من مدة الرخصة المدفوعة.',link);
    return review('ربط الرخصة — اختلاف الفترة',detail+' راجعي الرخصة السابقة والفترة غير المستخدمة في المسار التفصيلي.','LINK',link);
  }
  if(!isFinancial&&intent==='unknown')return review('الشكوى تحتاج تحديد مسارها','لا يوجد دليل كافٍ على أنها رسوم أو مديونية. افتحي مسار الحالة المناسب في التحليل التفصيلي.','COMPOSITE');
@@ -189,6 +195,10 @@ function analyze(f={},templates={}){
    if(f.periodVerified==='yes'&&!(f.debtStart&&f.debtEnd&&f.paidStart&&f.paidEnd&&f.paidStart<=f.debtEnd&&f.paidEnd>=f.debtStart))
      return reply('R-024',null,'مديونية نقل خدمات على المنشأة السابقة','النقل عادي دون تغيب أو نقل ملكية، وتم تأكيد مطابقة السجل وفترة الدين.',{route:'DEBT'});
    if(f.periodVerified==='yes'&&f.debtStart&&f.debtEnd&&f.paidStart&&f.paidEnd&&f.paidStart<=f.debtEnd&&f.paidEnd>=f.debtStart)return review('فترة المديونية تتداخل مع Paid','لا ترسلي إفادة صحة المديونية قبل حل التعارض بين الفترة المدخلة والتأكيد.','DEBT',{notes:evidence.notes,showDebtPeriod:true});
+   // Exact recorded interval, not a guessed tariff or retroactively reconstructed period.
+   // The latest Paid ending before the debt starts excludes older Paid overlap.
+   const provenGap=f.wp==='paid'&&f.paidEnd&&f.debtStart&&f.debtEnd&&f.paidEnd<f.debtStart&&f.debtStart<=f.debtEnd&&f.debtEnd<=f.transferDate;
+   if(provenGap&&!f.periodVerified)return done('candidate','مديونية نقل عادي — الفترة متوافقة','الفترة المدخلة بعد نهاية أحدث رخصة مدفوعة وحتى النقل. راجعي مطابقة السجل والفاتورة قبل الإغلاق.',{route:'DEBT',rule:'R-024',candidateReply:templates['R-024']?.text,notes:evidence.notes,next:'Close بعد مطابقة السجل'});
    if(f.periodVerified==='no')return review('مديونية نقل — الفترة غير مثبتة أو مغطاة','راجعي فترة الدين والرخص المدفوعة؛ لا ترسلي إفادة صحة المديونية.','DEBT',{notes:evidence.notes,showDebtPeriod:true});
    return ask('مديونية نقل خدمات على المنشأة السابقة','الجهة والنقل يتوافقان مع القاعدة. باقي التأكد من فترة المديونية والرخص المدفوعة.',['periodVerified'],{showDebtPeriod:true,notes:evidence.notes,route:'DEBT'});
  }
