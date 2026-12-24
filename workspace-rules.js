@@ -179,7 +179,7 @@ function analyze(f={},templates={}){
      f.debtParty==='destination'&&f.party==='destination'?'المطالبة تخص مديونية على المنشأة الجديدة، والنقل مسجل كمتغيب. راجعي فترة الدين وإفادة التغيب المعتمدة.':'تحققي من جهة التحميل وفترة الدين؛ لا نطبق إفادة التغيب تلقائيًا على جهة مختلفة.',
      'RUNAWAY',{rule:'DEBT-R'});
    const neededDebt=['party','debtParty','transferType','transferDate','runaway','ownership'].filter(k=>!exists(f[k]));
-   if(neededDebt.length)return ask('مديونية نقل خدمات — مرشح مبدئي','المبلغ يطابق سجل المديونية. '+(f.debtParty==='source'?'المديونية على المنشأة السابقة. ':'')+'لا تستخدمي Calculate. نحتاج فقط تأكيد ظروف النقل والجهة قبل إفادة صحة المديونية.',neededDebt,{route:'DEBT'});
+   if(neededDebt.length)return ask('مديونية نقل خدمات — مرشح مبدئي',(eq(f.claimAmount,f.debtAmount)?'المبلغ يطابق سجل المديونية. ':'المطالبة تخص سجل مديونية؛ لم تُطابق المبالغ. ')+(f.debtParty==='source'?'المديونية على المنشأة السابقة. ':'')+'لا تستخدمي Calculate. نحتاج فقط تأكيد ظروف النقل والجهة قبل إفادة صحة المديونية.',neededDebt,{route:'DEBT'});
    if(f.runaway!=='no'||f.ownership!=='no')return review('تعذر تأكيد النقل العادي','تحققي من حالة التغيب والملكية.','DEBT');
    const evidence=E.debt({debt:'yes',normal:'yes',runaway:'no',ownership:'no',party:f.debtParty,transfer:f.transferDate,claim:f.claimAmount??'',amount:f.debtAmount??'',debtStart:f.debtStart, debtEnd:f.debtEnd,paidStart:f.paidStart,paidEnd:f.paidEnd,backend:f.backend,coverage:f.coverage});
    if(evidence.kind==='conflict')return review('تعارض في بيانات المديونية',evidence.detail,'DEBT');

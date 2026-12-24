@@ -13,7 +13,7 @@ const schema={
  debtType:{label:'نوع الدين بعد التحقق',choices:[['workPermit','رخص عمل'],['finalExit','خروج نهائي'],['other','ليس رخصًا ولا خروجًا نهائيًا']]},
  wafideen:{label:'العامل موجود في شيت الوافدين؟',choices:yn},wafideenRange:{label:'فترة الإعفاء من الشيت',type:'period',keys:['wafideenStart','wafideenEnd']},wafideenAmount:{label:'المبلغ المستحق في الشيت',type:'amount'},
  quarterStatus:{label:'هل ظهر ربع سنوي؟',choices:[['found','نعم'],['none','لا']]},otherQuarterDate:{label:'ربع آخر (اختياري)',type:'date'},zeroLinked:{label:'هل انعكس الدين الصفري بقوى؟',choices:yn},transferQuarter:{label:'ربع النقل المرتبط',type:'date'},transferQuarterStart:{label:'Start Date لربع النقل',type:'date'},
- debtCreated:{label:'تاريخ إنشاء المديونية (اختياري)',type:'date'},debtMonths:{label:'الأشهر (اختياري)',type:'integer'},debtAmount:{label:'مبلغ المديونية',type:'amount'},quarterDate:{label:'أحدث ربع سنوي',type:'date'},
+ debtCreated:{label:'تاريخ إنشاء المديونية (اختياري)',type:'date'},debtMonths:{label:'الأشهر (اختياري)',type:'integer'},debtAmount:{label:'مبلغ المديونية (عند الحاجة)',type:'amount'},quarterDate:{label:'أحدث ربع سنوي',type:'date'},
  debtParty:{label:'جهة تحميل الدين',choices:parties},claimSource:{label:'مصدر المبلغ المعترض عليه',choices:[['debt','سجل الدين'],['levy','متأخرات منفصلة']]},
  debtPeriod:{label:'فترة الدين الفعلية',type:'period',keys:['debtStart','debtEnd']},
  backend:{label:'مصدر الرخص',choices:[['qiwa','باك قوى'],['other','مصدر آخر']]},coverage:{label:'الرخصة لنفس السجل والسورس؟',choices:[['same','نعم'],['different','لا']]},
@@ -112,18 +112,19 @@ function read(){
 function update(){
  const {f,errors,nic}=read();let r=W.analyze(f,K.templates);
  const found=f.debt==='found',paid=f.wp==='paid',link=!!r.showLink,exit=!!r.showExit;
- const transferNeeded=!link&&!exit&&(!!f.wp||found||f.debt==='zero'||f.debt==='none');
+ const wafPath=!!r.showWafideen&&f.debtType==='other';
+ const transferNeeded=!link&&!exit&&!wafPath&&(!!f.wp||found||f.debt==='zero'||f.debt==='none');
  const rawMissing=r.missing||[];
- toggle('#wsDebt',!link||f.validate==='periods');toggle('.ws-debt-field',found&&!link&&!exit);toggle('.ws-debt-type',found&&!link);toggle('.ws-quarter-status',!link&&!exit&&!!f.debt);toggle('.ws-quarter-field',!link&&!exit&&f.quarterStatus!=='none'&&(found||f.debt==='zero'||f.quarterStatus==='found'));
+ toggle('#wsDebt',!link||f.validate==='periods');toggle('.ws-debt-field',found&&!link&&!exit&&!wafPath);toggle('#wsPermits',!wafPath);toggle('.ws-debt-type',found&&!link);toggle('.ws-quarter-status',!link&&!exit&&!wafPath&&!!f.debt);toggle('.ws-quarter-field',!link&&!exit&&!wafPath&&f.quarterStatus!=='none'&&(found||f.debt==='zero'||f.quarterStatus==='found'));
  toggle('.ws-wafideen',found&&!link&&!exit&&f.debtType==='other');toggle('.ws-wafideen-detail',found&&!link&&!exit&&f.debtType==='other'&&f.wafideen==='yes');
  toggle('.ws-zero',!link&&!exit&&f.debt==='zero');toggle('.ws-zero-detail',!link&&!exit&&f.debt==='zero'&&f.zeroLinked==='no');
- toggle('.ws-debt-party',found&&!link&&(rawMissing.includes('debtParty')||!!f.debtParty||r.route==='DEBT'||r.route==='RUNAWAY'));
- toggle('.ws-paid-field',paid);toggle('[data-row=duplicate]',paid&&!link);toggle('#wsPreviousPermit',paid&&(!link||f.paidEnd!==f.iqamaEnd));toggle('.ws-source-field',found&&!link&&!exit);toggle('.ws-period-field',found&&!link&&(r.showDebtPeriod||!!f.periodVerified));
+ toggle('.ws-debt-party',found&&!link&&!wafPath&&(rawMissing.includes('debtParty')||!!f.debtParty||r.route==='DEBT'||r.route==='RUNAWAY'));
+ toggle('.ws-paid-field',paid);toggle('[data-row=duplicate]',paid&&!link);toggle('#wsPreviousPermit',paid&&(!link||f.paidEnd!==f.iqamaEnd));toggle('.ws-source-field',found&&!link&&!exit&&!wafPath);toggle('.ws-period-field',found&&!link&&!wafPath&&(r.showDebtPeriod||!!f.periodVerified));
  toggle('.ws-violation-field',paid&&f.duplicate==='yes'&&(r.showViolation||!!f.violation));
  toggle('#wsTransfer',transferNeeded);
  toggle('#wsTransferDetails',f.transferType!=='none');
  if((f.transferType&&f.transferType!=='none'||found&&rawMissing.some(k=>['transferDate','party','runaway','ownership'].includes(k)))&&!by('wsTransferDetails').open&& !by('wsTransferDetails').dataset.userClosed)by('wsTransferDetails').open=true;
- toggle('#wsWorker',link||exit||f.runaway==='yes'||f.duplicate==='yes'||f.wp==='none'||!!r.showReference);
+ toggle('#wsWorker',!wafPath&&(link||exit||f.runaway==='yes'||f.duplicate==='yes'||f.wp==='none'||!!r.showReference));
  toggle('.ws-mlsd',!!r.showReference||!!f.mlsdIqamaEnd);
  toggle('.ws-nationality',f.runaway==='yes');toggle('.ws-employment',f.runaway==='yes'&&found);
  toggle('#wsCalculate',!!r.showCalc);toggle('.ws-calc-match',!!r.showCalc&&!!f.calcDate);toggle('.ws-ref',!!r.showReference||!!f.verifiedReference);toggle('.ws-exemption',!!r.showExemption||f.exemptionComplaint==='yes');toggle('.ws-exemption-detail',f.exemptionStatus==='active');toggle('#wsExit',exit);toggle('.ws-robo',exit&&f.debt==='none'&&f.exit==='none');toggle('.ws-payment',exit&&found);toggle('.ws-proof',exit&&f.paymentStatus==='rejected');toggle('.ws-exit-facts',exit&&found);toggle('#wsValidate',link&&!!f.paidEnd&&!!f.iqamaEnd&&f.paidEnd!==f.iqamaEnd);
